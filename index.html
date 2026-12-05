@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>Ayurveda 3D Kriyakala: Chaya, Prakopa & Prashamana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Serif+Devanagari:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{
+  --ink:#060913; --panel:#0b1220; --panel2:#101a2e; --line:rgba(255,255,255,.10);
+  --text:#e8ecf4; --mute:#9aa6bd; --gold:#e0b25a;
+  --sama:#7aa7ff; --chaya:#fbbf24; --prakopa:#f87171; --prashamana:#34d399;
+  --kapha:#4fd1a5; --pitta:#f2a33a; --vata:#5ccfe6;
+  --sa: 'Noto Serif Devanagari','Noto Sans Devanagari','Kohinoor Devanagari','Nirmala UI','Mangal',sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--text);
+  font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overscroll-behavior:none;
+  -webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* Ensure proper OpenType ligature shaping for Devanagari */
+.sa, .dev{
+  font-family:var(--sa);
+  letter-spacing:0 !important;
+  font-variant-ligatures:normal;
+  font-feature-settings:"kern" 1, "liga" 1, "calt" 1;
+  text-rendering:optimizeLegibility;
+}
+
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;width:100%}
+#stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 40%,#13203a 0%,#0a1223 55%,#04060d 100%);touch-action:none}
+#mount{position:absolute;inset:0}
+#mount canvas{display:block;touch-action:none;cursor:grab}
+#mount canvas:active{cursor:grabbing}
+
+#panel{flex:0 0 auto;max-height:46vh;max-height:46dvh;overflow-y:auto;overscroll-behavior:contain;
+  background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+body.panel-hidden #panel{display:none}
+@media (min-width:860px){
+  #app{flex-direction:row}
+  #panel{width:410px;max-height:none;height:100%;border-top:0;border-left:1px solid var(--line)}
+}
+
+/* overlays on stage */
+#title{position:absolute;left:14px;top:12px;z-index:5;pointer-events:none;max-width:60%}
+#title h1{margin:0;font-family:Cinzel,Georgia,serif;font-weight:700;font-size:20px;letter-spacing:.04em;line-height:1.15}
+#title h1 .dev{font-weight:500;font-size:16px;color:var(--gold);margin-left:6px}
+#title p{margin:3px 0 0;font-size:12px;color:var(--mute)}
+#tools{position:absolute;right:12px;top:12px;z-index:5;display:flex;gap:6px}
+#layers{position:absolute;left:12px;right:12px;bottom:10px;z-index:5;display:flex;gap:6px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);background:rgba(11,18,32,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-radius:999px;padding:6px 12px;font-size:12px;color:var(--text);line-height:1.2}
+.pill[aria-pressed="true"]{border-color:var(--gold);color:#fff;background:rgba(224,178,90,.16)}
+.pill:hover{border-color:rgba(255,255,255,.3)}
+
+/* floating organ labels */
+#labels{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+#leaders{position:absolute;inset:0;width:100%;height:100%}
+.lab{position:absolute;left:0;top:0;pointer-events:auto;border:1px solid var(--c);border-radius:12px;
+  background:rgba(8,13,25,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:5px 9px;
+  text-align:left;white-space:nowrap;will-change:transform;opacity:0}
+.lab.ready{opacity:1}
+.lab .l1{display:block;font-size:12px;font-weight:600;color:#fff}
+.lab .l1 i{font-style:normal;color:var(--c)}
+.lab .l2{display:block;font-size:11px;margin-top:1px;color:var(--s)}
+.lab.on{box-shadow:0 0 0 1px var(--c),0 6px 22px rgba(0,0,0,.5)}
+
+/* panel */
+.ctl{position:sticky;top:0;z-index:3;background:var(--panel);padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:6px;align-items:stretch}
+.row+.row{margin-top:8px}
+.seasons{align-items:center}
+.play{flex:0 0 40px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
+.play[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;padding:1px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:1 0 66px;border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:6px 4px 5px;
+  display:flex;flex-direction:column;align-items:center;gap:1px;min-width:66px}
+.chip .sa{font-size:14.5px;line-height:1.3}
+.chip .en{font-size:10.5px;color:var(--mute)}
+.chip .dots{display:flex;gap:3px;margin-top:3px}
+.chip .dots i{width:6px;height:6px;border-radius:50%;background:#3a455c}
+.chip[aria-pressed="true"]{border-color:var(--gold);background:rgba(224,178,90,.14)}
+.chip[aria-pressed="true"] .en{color:#fff}
+
+.tab{flex:1;border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:7px 4px;
+  display:flex;flex-direction:column;align-items:center;line-height:1.25}
+.tab .sa{font-size:15.5px}
+.tab .en{font-size:11px;color:var(--mute)}
+.tab[aria-selected="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.tab[aria-selected="true"] .en{color:#fff}
+
+.stg{flex:1;border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:7px 2px;
+  display:flex;flex-direction:column;align-items:center;line-height:1.25;min-width:0}
+.stg .sa{font-size:14.5px}
+.stg .en{font-size:10.5px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.stg[aria-pressed="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent);box-shadow:0 0 18px color-mix(in srgb,var(--c) 35%,transparent)}
+.stg[aria-pressed="true"] .en{color:#fff}
+
+#info{padding:12px 14px 18px}
+#info h2{margin:0;font-size:18px;font-weight:600;line-height:1.3}
+#info h2 .sa{font-size:22px;color:var(--c);margin-right:8px}
+#info .seat{margin:4px 0 0;font-size:13px;color:var(--mute);line-height:1.55}
+#info .seat .sa{color:var(--text);font-size:14px}
+.seasonline{margin:10px 0 0;font-size:12.5px;line-height:1.6;padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.seasonline .sa{font-size:13.5px}
+table.cycle{width:100%;border-collapse:collapse;margin:12px 0 0;font-size:13px}
+table.cycle th,table.cycle td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);font-weight:400}
+table.cycle th{color:var(--mute);width:48%}
+table.cycle .sa{font-size:14px;margin-right:3px}
+table.cycle tr.on th,table.cycle tr.on td{color:#fff;background:color-mix(in srgb,var(--c) 14%,transparent)}
+table.cycle tr.on td{font-weight:600}
+.card{margin-top:14px;padding:12px 13px;border-radius:14px;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 8%,var(--panel2))}
+.card h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.card h3 .sa{color:var(--c);margin-right:6px;font-size:17.5px}
+.card h3 small{color:var(--mute);font-weight:400;font-size:12px;margin-left:4px}
+.card p{margin:6px 0;font-size:13.5px;line-height:1.65;color:#d6deec}
+.card ul{margin:6px 0;padding-left:18px;font-size:13.5px;line-height:1.65;color:#d6deec}
+.card b{color:#fff;font-weight:600}
+.src{margin:14px 0 0;font-size:11.5px;line-height:1.6;color:var(--mute)}
+
+#err{position:absolute;left:12px;right:12px;top:64px;z-index:9;padding:10px 12px;border-radius:12px;
+  background:rgba(120,30,30,.9);border:1px solid #f87171;font-size:13px;line-height:1.5}
+#hint{position:absolute;left:0;right:0;bottom:50px;z-index:4;text-align:center;font-size:11.5px;color:var(--mute);pointer-events:none;transition:opacity .6s}
+
+@media (max-width:520px){
+  #title h1{font-size:17px}
+  #title h1 .dev{font-size:14px}
+  #title p{display:none}
+  .pill{padding:6px 10px;font-size:11.5px}
+  .lab{padding:4px 7px}.lab .l1{font-size:11px}.lab .l2{font-size:10px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <div id="mount"></div>
+    <div id="labels"><svg id="leaders"></svg></div>
+    <div id="title">
+      <h1>Kriyakala <span class="dev" lang="sa">क्रियाकाल</span></h1>
+      <p>Chaya, Prakopa and Prashamana of the doshas</p>
+    </div>
+    <div id="tools">
+      <button class="pill" id="btnFull" type="button">Full body</button>
+      <button class="pill" id="btnPanel" type="button" aria-pressed="true">Details</button>
+    </div>
+    <div id="hint">Drag to rotate, pinch or scroll to zoom, double-tap to reset</div>
+    <div id="layers">
+      <button class="pill" type="button" data-layer="skin" aria-pressed="true">Body</button>
+      <button class="pill" type="button" data-layer="organs" aria-pressed="true">Organs</button>
+      <button class="pill" type="button" data-layer="bones" aria-pressed="true">Bones</button>
+      <button class="pill" type="button" id="btnRotate" aria-pressed="false">Auto-rotate</button>
+    </div>
+    <div id="err" hidden></div>
+  </main>
+
+  <aside id="panel" aria-label="Kriyakala details">
+    <div class="ctl">
+      <div class="row seasons">
+        <button class="play" id="play" type="button" aria-pressed="false" aria-label="Play through the year">&#9654;</button>
+        <div class="chips" id="chips" role="group" aria-label="Season"></div>
+      </div>
+      <div class="row" id="tabs" role="tablist" aria-label="Dosha"></div>
+      <div class="row" id="stages" role="group" aria-label="Stage of the selected dosha"></div>
+    </div>
+    <div id="info"></div>
+  </aside>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ------------------------------------------------------------------ DATA */
+var $ = function(s,r){return (r||document).querySelector(s);};
+var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
+
+var RITU = [
+  {sa:'शिशिर', iast:'Śiśira', en:'Late winter'},
+  {sa:'वसन्त', iast:'Vasanta', en:'Spring'},
+  {sa:'ग्रीष्म', iast:'Grīṣma', en:'Summer'},
+  {sa:'वर्षा', iast:'Varṣā', en:'Monsoon'},
+  {sa:'शरद्', iast:'Śarad', en:'Autumn'},
+  {sa:'हेमन्त', iast:'Hemanta', en:'Early winter'}
+];
+
+var STAGES = {
+  sama:       {sa:'साम्य',  iast:'Sāmya',    name:'Sama',       en:'Balanced',     color:'#7aa7ff'},
+  chaya:      {sa:'चय',     iast:'Caya',     name:'Chaya',      en:'Accumulation', color:'#fbbf24'},
+  prakopa:    {sa:'प्रकोप', iast:'Prakopa',  name:'Prakopa',    en:'Aggravation',  color:'#f87171'},
+  prashamana: {sa:'प्रशमन', iast:'Praśamana',name:'Prashamana', en:'Pacification', color:'#34d399'}
+};
+var STAGE_KEYS = ['sama','chaya','prakopa','prashamana'];
+var ORDER = ['kapha','pitta','vata'];
+
+var D = {
+  kapha:{
+    sa:'कफ', name:'Kapha', iast:'Kapha', color:'#4fd1a5', short:'Uras',
+    seat:'<span class="sa" lang="sa">उरः</span> (Uraḥ): chest and lungs, the seat of Avalambaka kapha',
+    seasons:{chaya:0, prakopa:1, prashamana:2},
+    txt:{
+      sama:{p:'Kapha stays in the chest and gives the lungs and heart their moisture, steadiness and support. Nothing is piling up.', signs:[], rx:''},
+      chaya:{p:'The dosha increases in its own seat. The person dislikes the qualities that caused the increase and longs for the opposite qualities.', signs:['Aṅga-gaurava: heaviness of the body','Ālasya: lethargy'], rx:'Remove the causes (nidāna-parivarjana) and use food and routine of opposite quality, so it does not progress to prakopa.'},
+      prakopa:{p:'In spring the accumulated kapha melts and spreads from the chest, aggravated.', signs:['Anna-dveṣa: aversion to food','Hṛllāsa: nausea'], rx:'Vamana (therapeutic emesis) is the shodhana for kapha, classically done in Vasanta (Caitra) after proper preparation.'},
+      prashamana:{p:'The heat and dryness of summer work against kapha, and it settles back toward its normal level.', signs:[], rx:'Support it with pathya food and routine and shamana (pacifying) measures.'}
+    }
+  },
+  pitta:{
+    sa:'पित्त', name:'Pitta', iast:'Pitta', color:'#f2a33a', short:'Āmāśaya',
+    seat:'<span class="sa" lang="sa">आमाशय</span> (Āmāśaya): stomach and the liver region, the seat of Pācaka pitta and agni',
+    seasons:{chaya:3, prakopa:4, prashamana:5},
+    txt:{
+      sama:{p:'Pācaka pitta digests food and keeps agni steady. The dosha is in proportion.', signs:[], rx:''},
+      chaya:{p:'In the monsoon, the sour post-digestive effect of water and food builds pitta in its seat. The cool damp season stops it going further, so it only accumulates.', signs:['Pītatā: yellowish discolouration','Manda-uṣmatā: lowered body heat'], rx:'Avoid the causes and use sweet, bitter and cooling measures of opposite quality.'},
+      prakopa:{p:'The autumn sun after the rains heats the body and the accumulated pitta is aggravated.', signs:['Amlikā: sour regurgitation','Pipāsā: thirst','Paridāha: burning sensation'], rx:'Virechana (purgation) is the shodhana for pitta, classically in Śarad (Kārttika) after preparation.'},
+      prashamana:{p:'With the cold of early winter, pitta subsides to its normal level.', signs:[], rx:'Maintain pathya and shamana measures.'}
+    }
+  },
+  vata:{
+    sa:'वात', name:'Vata', iast:'Vāta', color:'#5ccfe6', short:'Pakvāśaya',
+    seat:'<span class="sa" lang="sa">पक्वाशय</span> (Pakvāśaya): colon and large intestine, the seat of Apāna vāyu',
+    seasons:{chaya:2, prakopa:3, prashamana:4},
+    txt:{
+      sama:{p:'Apāna vāyu moves the colon and carries out the downward elimination of stool, flatus and urine.', signs:[], rx:''},
+      chaya:{p:'In summer, dry and light qualities make vāta gather in the colon.', signs:['Stabdha-pūrṇa-koṣṭhatā: stiffness and fullness of the abdomen'], rx:'Use oily, warm and sweet measures of opposite quality to stop it progressing.'},
+      prakopa:{p:'The damp, windy, changeable monsoon aggravates the accumulated vāta.', signs:['Koṣṭha-toda: pricking pain in the abdomen','Koṣṭha-sañcaraṇa: gas moving about, hyperperistalsis'], rx:'Basti (medicated enema) is the main shodhana for vāta, classically in Varṣā (Śrāvaṇa).'},
+      prashamana:{p:'After the rains, vāta settles back toward its normal level.', signs:[], rx:'Keep it settled with pathya and shamana measures.'}
+    }
+  }
+};
+
+var state = {
+  sel:'vata',
+  season:3,
+  stage:{kapha:'sama', pitta:'chaya', vata:'prakopa'},
+  layers:{skin:true, organs:true, bones:true},
+  rotate:false,
+  playing:false
+};
+
+var engine = null;
+var playTimer = null;
+
+/* -------------------------------------------------------------- UI LOGIC */
+function seasonStage(d, i){
+  var s = D[d].seasons;
+  if(i===s.chaya) return 'chaya';
+  if(i===s.prakopa) return 'prakopa';
+  if(i===s.prashamana) return 'prashamana';
+  return 'sama';
+}
+function applySeason(i){
+  state.season = i;
+  ORDER.forEach(function(d){ state.stage[d] = seasonStage(d,i); });
+}
+function stopPlay(){
+  state.playing = false;
+  if(playTimer){ clearInterval(playTimer); playTimer = null; }
+}
+function startPlay(){
+  stopPlay();
+  state.playing = true;
+  var next = (state.season===null ? 0 : (state.season+1)%6);
+  applySeason(next); renderAll();
+  playTimer = setInterval(function(){
+    applySeason((state.season+1)%6); renderAll();
+  }, 3600);
+}
+
+function buildStatic(){
+  var chips = $('#chips');
+  chips.innerHTML = RITU.map(function(r,i){
+    return '<button class="chip" type="button" data-i="'+i+'" aria-pressed="false">'+
+      '<span class="sa" lang="sa">'+r.sa+'</span><span class="en">'+r.iast+'</span>'+
+      '<span class="dots"><i></i><i></i><i></i></span></button>';
+  }).join('');
+  $('#tabs').innerHTML = ORDER.map(function(k){
+    var d = D[k];
+    return '<button class="tab" type="button" role="tab" data-d="'+k+'" style="--c:'+d.color+'">'+
+      '<span class="sa" lang="sa">'+d.sa+'</span><span class="en">'+d.name+', '+d.short+'</span></button>';
+  }).join('');
+  $('#stages').innerHTML = STAGE_KEYS.map(function(k){
+    var s = STAGES[k];
+    return '<button class="stg" type="button" data-s="'+k+'" aria-pressed="false" style="--c:'+s.color+'">'+
+      '<span class="sa" lang="sa">'+s.sa+'</span><span class="en">'+s.name+'</span></button>';
+  }).join('');
+
+  chips.addEventListener('click', function(e){
+    var b = e.target.closest('.chip'); if(!b) return;
+    stopPlay(); applySeason(+b.getAttribute('data-i')); renderAll();
+  });
+  $('#tabs').addEventListener('click', function(e){
+    var b = e.target.closest('.tab'); if(!b) return;
+    state.sel = b.getAttribute('data-d');
+    if(engine) engine.focus(state.sel);
+    renderAll();
+  });
+  $('#stages').addEventListener('click', function(e){
+    var b = e.target.closest('.stg'); if(!b) return;
+    stopPlay();
+    state.stage[state.sel] = b.getAttribute('data-s');
+    state.season = null;
+    renderAll();
+  });
+  $('#play').addEventListener('click', function(){
+    if(state.playing){ stopPlay(); renderAll(); } else startPlay();
+  });
+  $('#btnFull').addEventListener('click', function(){ if(engine) engine.focus('all'); });
+  $('#btnPanel').addEventListener('click', function(){
+    var hidden = document.body.classList.toggle('panel-hidden');
+    this.setAttribute('aria-pressed', hidden ? 'false' : 'true');
+  });
+  $$('#layers [data-layer]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var k = b.getAttribute('data-layer');
+      state.layers[k] = !state.layers[k];
+      b.setAttribute('aria-pressed', state.layers[k] ? 'true' : 'false');
+      if(engine) engine.setLayers(state.layers);
+    });
+  });
+  $('#btnRotate').addEventListener('click', function(){
+    state.rotate = !state.rotate;
+    this.setAttribute('aria-pressed', state.rotate ? 'true' : 'false');
+    if(engine) engine.setRotate(state.rotate);
+  });
+}
+
+function infoHTML(){
+  var k = state.sel, d = D[k], st = state.stage[k], S = STAGES[st], t = d.txt[st];
+  var line = '';
+  if(state.season!==null){
+    var r = RITU[state.season];
+    line = '<p class="seasonline"><b><span class="sa" lang="sa">'+r.sa+'</span> '+r.iast+'</b> ('+r.en+'): '+
+      ORDER.map(function(o){
+        var s = STAGES[state.stage[o]];
+        return D[o].iast+' <b style="color:'+s.color+'">'+s.iast+'</b>';
+      }).join(', ')+'</p>';
+  }
+  var rows = ['chaya','prakopa','prashamana'].map(function(s){
+    var r = RITU[d.seasons[s]];
+    return '<tr class="'+(st===s?'on':'')+'" style="--c:'+STAGES[s].color+'"><th><span class="sa" lang="sa">'+STAGES[s].sa+'</span> '+STAGES[s].iast+'</th><td><span class="sa" lang="sa">'+r.sa+'</span> '+r.iast+'</td></tr>';
+  }).join('');
+  var signs = t.signs.length ? '<p><b>Lakṣaṇa (signs)</b></p><ul>'+t.signs.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul>' : '';
+  var rx = t.rx ? '<p><b>Management.</b> '+t.rx+'</p>' : '';
+  return '<div style="--c:'+d.color+'">'+
+    '<h2><span class="sa" lang="sa">'+d.sa+'</span>'+d.name+' dosha</h2>'+
+    '<p class="seat">Seat: '+d.seat+'</p>'+ line +
+    '<table class="cycle" style="--c:'+S.color+'">'+rows+'</table>'+
+    '<div class="card" style="--c:'+S.color+'">'+
+      '<h3><span class="sa" lang="sa">'+S.sa+'</span>'+S.iast+'<small>'+S.en+'</small></h3>'+
+      '<p>'+t.p+'</p>'+ signs + rx +
+    '</div>'+
+    '<p class="src">Reference: Aṣṭāṅga Hṛdaya Sūtrasthāna 12 (Doṣabhedīya) and 13 (Doṣopakramaṇīya). Some texts place kapha caya in Hemanta instead of Śiśira, so check against your own Saṁhitā and syllabus.</p>'+
+  '</div>';
+}
+
+function renderAll(){
+  $$('.chip').forEach(function(c){
+    var i = +c.getAttribute('data-i');
+    c.setAttribute('aria-pressed', state.season===i ? 'true' : 'false');
+    var dots = c.querySelectorAll('.dots i');
+    ORDER.forEach(function(d,n){
+      var s = seasonStage(d,i);
+      dots[n].style.background = s==='sama' ? '#3a455c' : STAGES[s].color;
+    });
+  });
+  $$('.tab').forEach(function(t){ t.setAttribute('aria-selected', t.getAttribute('data-d')===state.sel ? 'true':'false'); });
+  var cur = state.stage[state.sel];
+  $$('.stg').forEach(function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-s')===cur ? 'true':'false'); });
+  var pl = $('#play');
+  pl.setAttribute('aria-pressed', state.playing ? 'true':'false');
+  pl.innerHTML = state.playing ? '&#10073;&#10073;' : '&#9654;';
+  $('#info').innerHTML = infoHTML();
+  if(engine){
+    engine.setStages(state.stage);
+    engine.setSelected(state.sel);
+    engine.setLabels(ORDER.map(function(k){
+      return {key:k, l1:'<i>'+D[k].short+'</i>, '+D[k].name, l2:STAGES[state.stage[k]].iast+' ('+STAGES[state.stage[k]].en+')', color:D[k].color, scolor:STAGES[state.stage[k]].color};
+    }));
+  }
+}
+
+function showErr(msg){ var e=$('#err'); e.textContent=msg; e.hidden=false; }
+
+/* --------------------------------------------------------------- ENGINE */
+function createEngine(){
+  var T = THREE;
+  var mount = $('#mount'), stageEl = $('#stage');
+
+  var renderer = new T.WebGLRenderer({antialias:true, alpha:true, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  mount.appendChild(renderer.domElement);
+  var el = renderer.domElement;
+
+  el.addEventListener('webglcontextlost', function(e){ e.preventDefault(); showErr('Graphics context was lost. Reload the page to continue.'); });
+
+  var scene = new T.Scene();
+  var camera = new T.PerspectiveCamera(32, 1, 0.1, 60);
+
+  /* lights */
+  scene.add(new T.HemisphereLight(0xcfe0ff, 0x28182a, 0.75));
+  var key = new T.DirectionalLight(0xfff0dc, 1.15); key.position.set(2.5,3.5,4.5); scene.add(key);
+  var fill = new T.PointLight(0x7aa7ff, 0.7, 0); fill.position.set(-3,0.5,3); scene.add(fill);
+  var rim = new T.PointLight(0xffb36b, 0.9, 0); rim.position.set(0.5,2.2,-4); scene.add(rim);
+
+  /* ---------- helpers ---------- */
+  function rng(seed){ var s = seed % 2147483647; if(s<=0) s += 2147483646; return function(){ s = s*16807 % 2147483647; return (s-1)/2147483646; }; }
+  function smoothNormals(geo){
+    geo.computeVertexNormals();
+    var pos = geo.attributes.position, nor = geo.attributes.normal, map = {}, i, k, a;
+    for(i=0;i<pos.count;i++){
+      k = Math.round(pos.getX(i)*1e4)+','+Math.round(pos.getY(i)*1e4)+','+Math.round(pos.getZ(i)*1e4);
+      a = map[k]; if(!a){ a = map[k] = {x:0,y:0,z:0,ids:[]}; }
+      a.x += nor.getX(i); a.y += nor.getY(i); a.z += nor.getZ(i); a.ids.push(i);
+    }
+    for(k in map){
+      a = map[k]; var l = Math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z) || 1;
+      for(i=0;i<a.ids.length;i++) nor.setXYZ(a.ids[i], a.x/l, a.y/l, a.z/l);
+    }
+    nor.needsUpdate = true;
+    return geo;
+  }
+  function bake(g, o){
+    var s=o.s||[1,1,1], r=o.r||[0,0,0], p=o.p||[0,0,0];
+    var m = new T.Matrix4().compose(new T.Vector3(p[0],p[1],p[2]), new T.Quaternion().setFromEuler(new T.Euler(r[0],r[1],r[2])), new T.Vector3(s[0],s[1],s[2]));
+    g.applyMatrix4(m); return g;
+  }
+  function V(x,y,z){ return new T.Vector3(x,y,z); }
+  function pts(arr){ return arr.map(function(a){ return new T.Vector3(a[0],a[1],a[2]); }); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function smoothstep(a,b,x){ var t = clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); }
+
+  /* tube whose radius varies along its length */
+  function varTube(points, radFn, tub, rad){
+    tub = tub||100; rad = rad||10;
+    var curve = new T.CatmullRomCurve3(pts(points), false, 'catmullrom', 0.5);
+    var geo = new T.TubeGeometry(curve, tub, 1, rad, false);
+    var pos = geo.attributes.position, n = rad+1, c = new T.Vector3(), v = new T.Vector3(), i, j, r, k;
+    for(i=0;i<=tub;i++){
+      curve.getPointAt(i/tub, c); r = radFn(i/tub);
+      for(j=0;j<n;j++){ k = i*n+j; v.fromBufferAttribute(pos,k); v.sub(c).multiplyScalar(r).add(c); pos.setXYZ(k,v.x,v.y,v.z); }
+    }
+    return geo;
+  }
+  function tube(points, r, tub, rad){ return varTube(points, function(){ return r; }, tub||40, rad||8); }
+
+  /* elliptical loft: rings = [rx, y, rz] ascending in y */
+  function loft(rings, seg, samples, cx, cz){
+    seg = seg||44; samples = samples||80; cx = cx||0; cz = cz||0;
+    var curve = new T.CatmullRomCurve3(pts(rings), false, 'catmullrom', 0.5);
+    var R = curve.getPoints(samples), pos = [], idx = [], i, j, a;
+    for(i=0;i<R.length;i++){
+      for(j=0;j<seg;j++){
+        a = j/seg*Math.PI*2;
+        pos.push(cx+Math.cos(a)*Math.max(R[i].x,0.004), R[i].y, cz+Math.sin(a)*Math.max(R[i].z,0.004));
+      }
+    }
+    for(i=0;i<R.length-1;i++){
+      for(j=0;j<seg;j++){
+        var p0=i*seg+j, p1=i*seg+(j+1)%seg, p2=(i+1)*seg+j, p3=(i+1)*seg+(j+1)%seg;
+        idx.push(p0,p2,p1, p1,p2,p3);
+      }
+    }
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos,3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  /* procedural organ texture (soft blotches + capillaries) */
+  function makeTex(o){
+    var S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+    var g = c.getContext('2d'), R = rng(o.seed||7), i, dx, dy;
+    function col(a,al){ return 'rgba('+a[0]+','+a[1]+','+a[2]+','+al+')'; }
+    g.fillStyle = 'rgb('+o.base[0]+','+o.base[1]+','+o.base[2]+')'; g.fillRect(0,0,S,S);
+    for(i=0;i<(o.n||320);i++){
+      var x=R()*S, y=R()*S, r=5+R()*(o.size||28), pal=R()<0.5?o.light:o.dark, cc=pal[Math.floor(R()*pal.length)], al=0.22+R()*0.16;
+      for(dx=-S;dx<=S;dx+=S){ for(dy=-S;dy<=S;dy+=S){
+        var X=x+dx, Y=y+dy; if(X<-r||X>S+r||Y<-r||Y>S+r) continue;
+        var gr = g.createRadialGradient(X,Y,0,X,Y,r); gr.addColorStop(0,col(cc,al)); gr.addColorStop(1,col(cc,0));
+        g.fillStyle = gr; g.beginPath(); g.arc(X,Y,r,0,6.2832); g.fill();
+      }}
+    }
+    for(i=0;i<(o.vein||0);i++){
+      var x0=R()*S, y0=R()*S;
+      g.strokeStyle = col(o.vc||[150,40,50], 0.25+R()*0.2); g.lineWidth = 0.5+R()*1.1;
+      g.beginPath(); g.moveTo(x0,y0);
+      g.quadraticCurveTo(x0+(R()-0.5)*90, y0+(R()-0.5)*90, x0+(R()-0.5)*120, y0+(R()-0.5)*120); g.stroke();
+    }
+    var t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+    if(o.rep) t.repeat.set(o.rep[0], o.rep[1]);
+    return t;
+  }
+  function organMat(o, extra){
+    var t = makeTex(o);
+    var m = new T.MeshPhysicalMaterial({
+      map:t, bumpMap:t, bumpScale:1.0, roughness:0.5, metalness:0,
+      clearcoat:0.55, clearcoatRoughness:0.3,
+      emissive:new T.Color(0x000000), emissiveIntensity:0, side:T.DoubleSide
+    });
+    if(extra) for(var k in extra) m[k] = extra[k];
+    return m;
+  }
+
+  /* ---------- registries ---------- */
+  var skinRoot = new T.Group(), organsRoot = new T.Group(), bonesRoot = new T.Group();
+  scene.add(skinRoot, organsRoot, bonesRoot);
+  var groups = {kapha:[], pitta:[], vata:[], neutral:[]};
+
+  function addOrgan(group, geo, mat, opt){
+    smoothNormals(geo); geo.computeBoundingBox();
+    var c = new T.Vector3(); geo.boundingBox.getCenter(c); geo.translate(-c.x,-c.y,-c.z);
+    var m = new T.Mesh(geo, mat); m.position.copy(c); organsRoot.add(m);
+    groups[group].push({m:m, mat:mat, opt:opt||{}});
+    return m;
+  }
+  function addBone(geo, mat, x, y, z){
+    var m = new T.Mesh(geo, mat); if(x!==undefined) m.position.set(x,y,z); bonesRoot.add(m); return m;
+  }
+  var failures = [];
+  function safe(name, fn){ try{ fn(); }catch(e){ failures.push(name); if(window.console) console.error('[kriyakala] '+name, e); } }
+
+  /* ---------- skin (translucent, fresnel-lit) ---------- */
+  var skinMat = new T.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    uniforms:{ uColor:{value:new T.Color(0xe9b79b)}, uRim:{value:new T.Color(0x9fdcff)} },
+    vertexShader:'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+    fragmentShader:'uniform vec3 uColor; uniform vec3 uRim; varying vec3 vN; varying vec3 vV; void main(){ vec3 n = normalize(vN); float f = 1.0-abs(dot(n,normalize(vV))); float rim = pow(f,2.4); float diff = max(dot(n,normalize(vec3(0.4,0.6,0.7))),0.0); vec3 c = mix(uColor, uRim, rim*0.8)+diff*0.08; gl_FragColor = vec4(c, 0.075+rim*0.6+diff*0.03); }'
+  });
+  function addSkin(geo){ var m = new T.Mesh(geo, skinMat); m.renderOrder = 10; skinRoot.add(m); return m; }
+
+  safe('skin', function(){
+    addSkin(loft([[0.02,-0.92,0.02],[0.38,-0.85,0.22],[0.56,-0.6,0.3],[0.52,-0.3,0.27],[0.47,-0.05,0.27],[0.5,0.25,0.3],[0.58,0.62,0.33],[0.64,0.86,0.3],[0.52,1.01,0.22],[0.25,1.1,0.15],[0.115,1.2,0.12],[0.11,1.38,0.115],[0.02,1.42,0.03]], 48, 90));
+    [-1,1].forEach(function(s){
+      addSkin(loft([[0.02,-1.78,0.02],[0.07,-1.72,0.085],[0.075,-1.62,0.075],[0.1,-1.5,0.105],[0.125,-1.42,0.125],[0.105,-1.3,0.105],[0.14,-1.2,0.14],[0.2,-1.0,0.2],[0.23,-0.8,0.23],[0.2,-0.66,0.2]], 28, 60, s*0.21, 0));
+      var foot = new T.SphereGeometry(1,16,12); bake(foot,{s:[0.075,0.05,0.17],p:[s*0.21,-1.75,0.07]}); addSkin(foot);
+    });
+    [-1,1].forEach(function(s){
+      var g = loft([[0.02,-1.3,0.02],[0.05,-1.22,0.025],[0.06,-1.12,0.04],[0.066,-0.98,0.062],[0.085,-0.8,0.085],[0.105,-0.5,0.105],[0.112,-0.35,0.112],[0.125,-0.15,0.125],[0.125,0.0,0.125],[0.05,0.1,0.05]], 24, 50);
+      bake(g,{r:[0,0,s*0.12],p:[s*0.7,0.95,0]}); addSkin(g);
+    });
+    var head = new T.SphereGeometry(1,32,24); bake(head,{s:[0.17,0.22,0.19],p:[0,1.56,0.01]}); addSkin(head);
+    var jaw = new T.SphereGeometry(1,24,18); bake(jaw,{s:[0.125,0.12,0.14],p:[0,1.43,0.05]}); addSkin(jaw);
+    var nose = new T.ConeGeometry(0.022,0.07,10); bake(nose,{r:[Math.PI/2,0,0],p:[0,1.52,0.215]}); addSkin(nose);
+  });
+
+  /* ---------- organs ---------- */
+  var lungMat = organMat({base:[222,162,164], light:[[246,196,196],[236,178,182]], dark:[[150,112,122],[120,96,108],[96,80,92]], n:480, size:20, vein:50, vc:[130,70,90], seed:11, rep:[2,2]}, {transparent:true, opacity:0.9, roughness:0.62, clearcoat:0.35});
+  var airMat  = organMat({base:[232,214,208], light:[[250,240,236]], dark:[[196,172,168]], n:120, seed:3, rep:[3,6]}, {roughness:0.45});
+  var heartMat = organMat({base:[150,38,46], light:[[196,74,70],[214,170,110]], dark:[[84,16,28],[110,24,36]], n:360, size:22, vein:40, vc:[220,150,110], seed:21, rep:[2,2]}, {roughness:0.4, clearcoat:0.7});
+  var vesselRed = organMat({base:[178,40,48], light:[[210,70,70]], dark:[[110,20,30]], n:100, seed:4, rep:[2,6]}, {roughness:0.4});
+  var vesselBlue = organMat({base:[86,76,150], light:[[120,110,190]], dark:[[50,44,100]], n:100, seed:5, rep:[2,6]}, {roughness:0.4});
+  var liverMat = organMat({base:[104,40,34], light:[[140,62,48],[126,52,44]], dark:[[66,22,22],[82,30,28]], n:360, size:30, vein:34, vc:[180,90,70], seed:31, rep:[2,2]}, {roughness:0.35, clearcoat:0.8, clearcoatRoughness:0.2});
+  var gallMat = organMat({base:[70,110,50], light:[[110,150,70]], dark:[[40,70,30]], n:80, seed:8}, {roughness:0.25, clearcoat:0.9});
+  var stomMat = organMat({base:[214,122,110], light:[[240,160,146],[228,140,126]], dark:[[160,80,78],[184,98,92]], n:420, size:24, vein:60, vc:[170,60,70], seed:41, rep:[3,2]}, {roughness:0.45});
+  var panMat  = organMat({base:[214,172,116], light:[[236,200,150]], dark:[[170,130,86]], n:380, size:10, seed:51, rep:[6,2]}, {roughness:0.7, clearcoat:0.15});
+  var smallMat = organMat({base:[222,142,124], light:[[246,176,160],[236,160,144]], dark:[[170,96,92]], n:400, size:14, vein:40, vc:[180,70,76], seed:61, rep:[14,2]}, {roughness:0.4});
+  var colonMat = organMat({base:[190,128,92], light:[[216,158,118],[204,142,104]], dark:[[130,84,60],[150,98,70]], n:420, size:16, vein:30, vc:[150,70,60], seed:71, rep:[10,2]}, {roughness:0.5});
+  var kidMat = organMat({base:[112,38,42], light:[[150,60,56]], dark:[[70,22,28]], n:260, size:14, seed:81}, {roughness:0.35, clearcoat:0.7});
+  var spleenMat = organMat({base:[92,40,66], light:[[124,60,88]], dark:[[58,24,44]], n:240, size:16, seed:91}, {roughness:0.35, clearcoat:0.7});
+
+  function lungGeo(side){
+    var g = new T.SphereGeometry(1,48,36), p = g.attributes.position, v = new T.Vector3(), ms = -side, i;
+    for(i=0;i<p.count;i++){
+      v.fromBufferAttribute(p,i);
+      var x=v.x, y=v.y, z=v.z, t=(y+1)/2;
+      var wd = 0.52+0.48*Math.pow(1-t,0.7); x*=wd; z*=(0.78+0.22*(1-t));
+      if(y<-0.55){ y = -0.55+(y+0.55)*0.45; }
+      if(x*ms>0){ var rr = x*ms; x -= ms*rr*0.18; if(side===1 && t>0.08 && t<0.5){ x -= ms*rr*0.7*Math.sin(Math.PI*(t-0.08)/0.42); } }
+      var f = Math.exp(-Math.pow((t-(side===-1?0.52:0.46))/0.022,2))*0.09; x*=(1-f); z*=(1-f);
+      if(side===-1){ var f2 = Math.exp(-Math.pow((t-0.72)/0.02,2))*0.07; x*=(1-f2); z*=(1-f2); }
+      var d = 1+0.02*Math.sin(5*v.x+3*v.y)*Math.sin(4*v.y+6*v.z);
+      p.setXYZ(i,x*d,y*d,z*d);
+    }
+    return bake(g,{s:[0.175,0.4,0.165], p:[side*0.225,0.58,-0.02]});
+  }
+  safe('lungs', function(){
+    addOrgan('kapha', lungGeo(-1).scale(1.07,1.04,1.04), lungMat, {breathe:true});
+    addOrgan('kapha', lungGeo(1), lungMat, {breathe:true});
+  });
+  safe('airway', function(){
+    addOrgan('kapha', varTube([[0,1.16,-0.01],[0,1.0,-0.01],[0,0.82,0]], function(t){ return 0.03*(1+0.1*Math.sin(t*70)); }, 60, 12), airMat);
+    addOrgan('kapha', tube([[0,0.82,0],[-0.07,0.76,0],[-0.15,0.66,-0.01],[-0.2,0.52,-0.01]], 0.02, 24, 8), airMat);
+    addOrgan('kapha', tube([[0,0.82,0],[0.07,0.76,0],[0.14,0.67,-0.01],[0.19,0.54,-0.01]], 0.02, 24, 8), airMat);
+    var br = [
+      [[-0.15,0.66,-0.01],[-0.22,0.74,0],[-0.26,0.84,0]], [[-0.17,0.62,-0.01],[-0.28,0.58,0],[-0.34,0.52,0.01]], [[-0.2,0.52,-0.01],[-0.26,0.38,0],[-0.28,0.26,0]],
+      [[0.14,0.67,-0.01],[0.2,0.76,0],[0.24,0.86,0]], [[0.17,0.6,-0.01],[0.27,0.56,0],[0.32,0.48,0.01]], [[0.19,0.54,-0.01],[0.24,0.4,0],[0.26,0.28,0]]
+    ];
+    br.forEach(function(b){ addOrgan('kapha', tube(b, 0.009, 18, 6), airMat); });
+  });
+  safe('heart', function(){
+    var g = new T.SphereGeometry(1,36,28), p = g.attributes.position, v = new T.Vector3(), i;
+    for(i=0;i<p.count;i++){ v.fromBufferAttribute(p,i); var t=(v.y+1)/2, k=0.38+0.62*Math.pow(t,0.7); var d=1+0.03*Math.sin(6*v.x+4*v.z); p.setXYZ(i,v.x*k*d,v.y,v.z*k*d); }
+    bake(g,{s:[0.125,0.155,0.105], r:[0,0,0.55], p:[0.075,0.45,0.1]});
+    addOrgan('kapha', g, heartMat, {beat:true});
+    addOrgan('kapha', tube([[0.04,0.58,0.09],[0.03,0.74,0.07],[0.1,0.82,0.02],[0.16,0.72,-0.06],[0.17,0.5,-0.1]], 0.028, 40, 10), vesselRed);
+    addOrgan('kapha', tube([[0.1,0.56,0.14],[0.16,0.68,0.1],[0.2,0.74,0.05]], 0.022, 20, 8), vesselBlue);
+    addOrgan('kapha', tube([[-0.07,0.94,0.0],[-0.075,0.74,0.03],[-0.05,0.54,0.07]], 0.024, 30, 8), vesselBlue);
+  });
+  safe('liver', function(){
+    var g = new T.SphereGeometry(1,44,32), p = g.attributes.position, v = new T.Vector3(), i;
+    for(i=0;i<p.count;i++){
+      v.fromBufferAttribute(p,i);
+      var x=v.x, y=v.y, z=v.z, u=(x+1)/2;
+      if(x>0){ y*=(1-0.72*x); z*=(1-0.35*x); }
+      if(y<0) y*=0.55; else y*=(1-0.2*Math.abs(x));
+      z += 0.05*(1-u);
+      var d = 1+0.02*Math.sin(7*v.x+5*v.z);
+      p.setXYZ(i,x*d,y,z*d);
+    }
+    bake(g,{s:[0.3,0.15,0.2], r:[0,0,0.12], p:[-0.12,0.03,0.0]});
+    addOrgan('pitta', g, liverMat);
+    var gb = new T.SphereGeometry(1,16,12); bake(gb,{s:[0.028,0.05,0.028], r:[0,0,0.3], p:[-0.17,-0.07,0.12]});
+    addOrgan('pitta', gb, gallMat);
+  });
+  safe('stomach', function(){
+    var path = [[0.06,0.12,0.04],[0.12,0.07,0.06],[0.22,0.02,0.08],[0.27,-0.07,0.09],[0.2,-0.17,0.1],[0.08,-0.2,0.1],[-0.04,-0.17,0.09]];
+    var g = varTube(path, function(t){ return (0.035+0.085*Math.pow(Math.sin(Math.PI*t),0.6))*(1+0.22*Math.exp(-Math.pow((t-0.3)/0.15,2))); }, 90, 14);
+    addOrgan('pitta', g, stomMat);
+    addOrgan('pitta', tube([[-0.04,-0.17,0.09],[-0.13,-0.15,0.07],[-0.18,-0.09,0.04],[-0.14,-0.03,0.02],[-0.04,-0.07,0.03]], 0.026, 40, 8), smallMat);
+    addOrgan('pitta', varTube([[-0.14,-0.07,0.0],[0.0,-0.04,-0.02],[0.14,-0.02,-0.04],[0.28,0.03,-0.05]], function(t){ return 0.032*(1.2-0.4*t); }, 30, 8), panMat);
+  });
+  safe('esophagus', function(){
+    addOrgan('pitta', tube([[0,1.14,-0.05],[0,0.9,-0.06],[0,0.7,-0.07],[0.02,0.45,-0.07],[0.04,0.28,-0.04],[0.06,0.14,0.0]], 0.022, 60, 8), stomMat);
+  });
+  safe('small intestine', function(){
+    var r = rng(17), P = [], row, k;
+    for(row=0;row<7;row++){
+      for(k=0;k<12;k++){
+        var u = k/11, x = (row%2===0 ? -0.24+0.48*u : 0.24-0.48*u);
+        P.push([x+(r()-0.5)*0.02, -0.19-row*0.043+Math.sin(k*1.3+row)*0.016, 0.05+Math.sin(k*0.9+row*1.7)*0.035]);
+      }
+    }
+    addOrgan('neutral', varTube(P, function(t){ return 0.024*(1+0.12*Math.sin(t*40)); }, 520, 8), smallMat);
+  });
+  safe('colon', function(){
+    var path = [[-0.30,-0.48,0.06],[-0.31,-0.3,0.06],[-0.31,-0.12,0.06],[-0.29,-0.03,0.07],[-0.2,-0.07,0.1],[-0.08,-0.13,0.11],[0.05,-0.12,0.11],[0.18,-0.07,0.1],[0.30,-0.02,0.07],[0.32,-0.12,0.05],[0.32,-0.3,0.05],[0.31,-0.46,0.06],[0.24,-0.54,0.07],[0.12,-0.5,0.08],[0.03,-0.56,0.07],[0.0,-0.7,0.03],[0.0,-0.82,0.0]];
+    var g = varTube(path, function(t){
+      var base = 0.048*(1-0.38*smoothstep(0.5,0.68,t));
+      var haus = t<0.62 ? (1+0.11*Math.sin(t*160)) : 1;
+      var cecum = 1+0.45*Math.exp(-Math.pow(t/0.03,2));
+      return base*haus*cecum;
+    }, 360, 12);
+    addOrgan('vata', g, colonMat);
+    addOrgan('vata', tube([[-0.3,-0.5,0.06],[-0.27,-0.57,0.07],[-0.23,-0.6,0.07]], 0.01, 12, 6), colonMat);
+  });
+  safe('kidneys, spleen', function(){
+    [-1,1].forEach(function(s){
+      var k = new T.SphereGeometry(1,20,16); bake(k,{s:[0.045,0.085,0.035], r:[0,0,s*0.15], p:[s*0.17,0.02,-0.16]}); addOrgan('neutral', k, kidMat);
+    });
+    var sp = new T.SphereGeometry(1,20,16); bake(sp,{s:[0.04,0.09,0.055], r:[0,0,-0.2], p:[0.37,0.08,-0.08]}); addOrgan('neutral', sp, spleenMat);
+  });
+
+  /* ---------- skeleton ---------- */
+  var boneMat = new T.MeshStandardMaterial({color:0xe9e0c8, roughness:0.55, metalness:0, transparent:true, opacity:0.88, emissive:0x1a1408});
+  safe('spine', function(){
+    var i;
+    for(i=0;i<24;i++){
+      var t=i/23, y=1.2-t*1.78, z=-0.21+0.035*Math.sin(t*6.2), r=0.026+0.03*t;
+      addBone(new T.CylinderGeometry(r*0.92,r,0.045,12), boneMat, 0, y, z);
+      var sp = new T.BoxGeometry(0.014,0.03,0.05); addBone(sp, boneMat, 0, y-0.005, z-0.045);
+    }
+    addBone(bake(new T.SphereGeometry(1,16,12),{s:[0.07,0.05,0.04]}), boneMat, 0, -0.62, -0.2);
+  });
+  safe('skull', function(){
+    addBone(bake(new T.SphereGeometry(1,28,20),{s:[0.152,0.19,0.17]}), boneMat, 0, 1.57, 0.0);
+    addBone(bake(new T.SphereGeometry(1,20,14),{s:[0.1,0.07,0.1]}), boneMat, 0, 1.43, 0.06);
+  });
+  safe('ribs', function(){
+    var i, side;
+    for(i=0;i<10;i++){
+      var y0 = 0.98-i*0.085, a = 0.26+0.2*Math.sin(Math.PI*(i+0.5)/12), b = 0.245+0.015*Math.sin(Math.PI*(i+0.5)/10);
+      var zs = -0.2+0.035*Math.sin(((1.2-y0)/1.78)*6.2), TH = (i<7 ? 2.55 : 2.05), n = 16, j;
+      for(side=-1;side<=1;side+=2){
+        var P = [];
+        for(j=0;j<=n;j++){
+          var th = TH*j/n;
+          P.push([side*a*Math.sin(th), y0-0.1*Math.pow(th/TH,1.3), zs+b*(1-Math.cos(th))]);
+        }
+        if(i<7){ P.push([side*0.035, y0-0.065, 0.262]); }
+        addBone(tube(P, i<7?0.011:0.008, 44, 6), boneMat);
+      }
+    }
+    addBone(bake(new T.BoxGeometry(0.07,0.5,0.018),{}), boneMat, 0, 0.62, 0.268);
+    [-1,1].forEach(function(s){
+      addBone(tube([[s*0.03,1.03,0.12],[s*0.3,1.07,0.06],[s*0.6,1.0,-0.03]], 0.013, 24, 6), boneMat);
+      addBone(tube([[s*0.68,0.92,-0.02],[s*0.735,0.5,0.0]], 0.022, 16, 8), boneMat);
+      addBone(tube([[s*0.74,0.48,0.0],[s*0.79,0.0,0.02]], 0.017, 16, 8), boneMat);
+      addBone(tube([[s*0.05,-0.45,-0.19],[s*0.3,-0.4,-0.11],[s*0.36,-0.5,0.05],[s*0.22,-0.68,0.2],[s*0.03,-0.72,0.22]], 0.028, 40, 8), boneMat);
+      var wing = bake(new T.SphereGeometry(1,18,12),{s:[0.11,0.1,0.03], r:[0.2,s*0.7,0]}); addBone(wing, boneMat, s*0.28, -0.32, -0.12);
+      addBone(tube([[s*0.21,-0.76,0],[s*0.21,-1.25,0.0]], 0.027, 20, 8), boneMat);
+      addBone(tube([[s*0.21,-1.28,0],[s*0.21,-1.72,0.01]], 0.02, 20, 8), boneMat);
+    });
+  });
+
+  /* ---------- dosha particles ---------- */
+  var glowTex = (function(){
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d');
+    var gr = g.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.35,'rgba(255,255,255,0.55)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0,0,64,64);
+    return new T.CanvasTexture(c);
+  })();
+  var SITES = {
+    kapha:{c:V(0,0.58,0.02), e:V(0.38,0.42,0.26), anchor:V(0.22,0.72,0.14)},
+    pitta:{c:V(0,0.0,0.05),  e:V(0.4,0.3,0.24),   anchor:V(-0.22,0.04,0.12)},
+    vata: {c:V(0,-0.36,0.06),e:V(0.4,0.46,0.24),  anchor:V(0.32,-0.3,0.07)}
+  };
+  var NP = 130;
+  var parts = {};
+  ORDER.forEach(function(k, ki){
+    var geo = new T.BufferGeometry(), arr = new Float32Array(NP*3), r = rng(100+ki*13), seeds = [], i;
+    for(i=0;i<NP;i++){ seeds.push({r0:r(), th:Math.acos(2*r()-1), ph:r()*6.2832, w:0.4+r()*0.8}); }
+    geo.setAttribute('position', new T.BufferAttribute(arr,3));
+    var mat = new T.PointsMaterial({size:0.05, map:glowTex, transparent:true, depthWrite:false, blending:T.AdditiveBlending, sizeAttenuation:true, color:0x7aa7ff, opacity:0.3});
+    mat.toneMapped = false;
+    var pts_ = new T.Points(geo, mat); pts_.frustumCulled = false; pts_.renderOrder = 20; scene.add(pts_);
+    parts[k] = {geo:geo, mat:mat, seeds:seeds, phase:0};
+  });
+
+  /* ---------- stage effects ---------- */
+  var FX = {
+    sama:       {glow:0.05, scale:1.0,  spread:0.6,  op:0.3,  flow:0.0,  pulse:0.0},
+    chaya:      {glow:0.38, scale:1.05, spread:0.32, op:0.75, flow:0.0,  pulse:0.6},
+    prakopa:    {glow:0.95, scale:1.12, spread:1.15, op:0.95, flow:1.0,  pulse:1.4},
+    prashamana: {glow:0.32, scale:1.0,  spread:0.8,  op:0.65, flow:-0.7, pulse:0.35}
+  };
+  var cur = {}, tgt = {};
+  ORDER.forEach(function(k){
+    cur[k] = {glow:0.05, scale:1, spread:0.6, op:0.3, flow:0, pulse:0, color:new T.Color(STAGES.sama.color)};
+    tgt[k] = {fx:FX.sama, color:new T.Color(STAGES.sama.color)};
+  });
+  var selected = 'vata';
+
+  /* ---------- camera / orbit ---------- */
+  var cam = {yaw:0.3, pitch:0.06, dist:7.5, ty:0}, goal = {yaw:0.3, pitch:0.06, dist:7.5, ty:0};
+  var focusKey = 'all', rotateOn = false, lastTouch = 0, minDist = 1.4, maxDist = 12;
+  var FOCUS = { all:{y:0.02,w:2.3,h:4.2}, kapha:{y:0.62,w:1.5,h:1.5}, pitta:{y:0.02,w:1.5,h:1.2}, vata:{y:-0.38,w:1.5,h:1.4} };
+  function fitDist(w,h){
+    var t = Math.tan(T.MathUtils.degToRad(camera.fov/2));
+    return Math.max(h/2/t, w/2/(t*camera.aspect))*1.04;
+  }
+  function wrapPi(a){ while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI; return a; }
+  function applyFocus(key, keepYaw){
+    focusKey = key; var f = FOCUS[key] || FOCUS.all;
+    maxDist = fitDist(FOCUS.all.w, FOCUS.all.h)*1.25;
+    goal.dist = clamp(fitDist(f.w,f.h), minDist, maxDist);
+    goal.ty = f.y;
+    if(!keepYaw){ goal.yaw = cam.yaw + wrapPi(0.25-cam.yaw); goal.pitch = 0.06; }
+  }
+
+  var down = {}, nDown = 0;
+  function pan(dy){ goal.ty = clamp(goal.ty + dy*goal.dist*0.0011, -1.3, 1.4); }
+  el.addEventListener('pointerdown', function(e){
+    try{ el.setPointerCapture(e.pointerId); }catch(_){}
+    if(!down[e.pointerId]) nDown++;
+    down[e.pointerId] = {x:e.clientX, y:e.clientY};
+    var h = $('#hint'); if(h) h.style.opacity = 0;
+  });
+  el.addEventListener('pointermove', function(e){
+    var p = down[e.pointerId]; if(!p) return;
+    var ids = Object.keys(down), before = ids.map(function(i){ return {x:down[i].x, y:down[i].y}; });
+    var dx = e.clientX-p.x, dy = e.clientY-p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if(nDown===1){
+      if(e.shiftKey || e.buttons===2){ pan(dy); }
+      else { goal.yaw -= dx*0.0075; goal.pitch = clamp(goal.pitch+dy*0.005, -0.7, 0.95); }
+    } else if(nDown>=2){
+      var a = before[0], b = before[1], q0 = down[ids[0]], q1 = down[ids[1]];
+      var d0 = Math.hypot(a.x-b.x,a.y-b.y), d1 = Math.hypot(q0.x-q1.x,q0.y-q1.y);
+      if(d0>0 && d1>0) goal.dist = clamp(goal.dist*d0/d1, minDist, maxDist);
+      pan(((q0.y+q1.y)-(a.y+b.y))/2);
+    }
+  });
+  function up(e){
+    if(down[e.pointerId]){ delete down[e.pointerId]; nDown = Math.max(0,nDown-1); }
+    if(e.type==='pointerup'){
+      var now = Date.now();
+      if(nDown===0 && now-lastTouch<300){ applyFocus('all'); lastTouch = 0; } else lastTouch = now;
+    }
+  }
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', function(e){ e.preventDefault(); goal.dist = clamp(goal.dist*Math.exp(e.deltaY*0.0012), minDist, maxDist); }, {passive:false});
+  el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+  /* ---------- labels ---------- */
+  var labels = {}, leadersSvg = $('#leaders'), labelsLayer = $('#labels');
+  ORDER.forEach(function(k){
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'lab'; b.setAttribute('data-k', k);
+    b.style.setProperty('--c', D[k].color); b.style.setProperty('--s', '#9aa6bd');
+    b.addEventListener('click', function(){
+      state.sel = k; engineAPI.focus(k); renderAll();
+    });
+    labelsLayer.appendChild(b);
+    var ln = document.createElementNS('http://www.w3.org/2000/svg','line');
+    ln.setAttribute('stroke', D[k].color); ln.setAttribute('stroke-width','1.2'); ln.setAttribute('stroke-opacity','0.75');
+    var dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('r','3'); dot.setAttribute('fill', D[k].color);
+    leadersSvg.appendChild(ln); leadersSvg.appendChild(dot);
+    labels[k] = {el:b, ln:ln, dot:dot, w:90, h:34};
+  });
+  function placeLabels(w,h){
+    var tmp = new T.Vector3(), margin = 8;
+    ORDER.forEach(function(k){
+      var L = labels[k]; tmp.copy(SITES[k].anchor).project(camera);
+      if(tmp.z>1){ L.el.style.opacity = 0; return; }
+      var px = (tmp.x*0.5+0.5)*w, py = (-tmp.y*0.5+0.5)*h;
+      L.w = L.el.offsetWidth || L.w; L.h = L.el.offsetHeight || L.h;
+      var side = px>=w/2 ? 1 : -1, off = clamp(w*0.2, 56, 140) + L.w/2;
+      var lx = clamp(px+side*off, margin+L.w/2, w-margin-L.w/2), ly = clamp(py, 56+L.h/2, h-50-L.h/2);
+      L.el.style.transform = 'translate('+(lx-L.w/2).toFixed(1)+'px,'+(ly-L.h/2).toFixed(1)+'px)';
+      L.el.classList.add('ready'); L.el.style.opacity = '';
+      var ex = lx - side*(L.w/2); if((ex-px)*side<0) ex = lx;
+      L.ln.setAttribute('x1',px.toFixed(1)); L.ln.setAttribute('y1',py.toFixed(1)); L.ln.setAttribute('x2',ex.toFixed(1)); L.ln.setAttribute('y2',ly.toFixed(1));
+      L.dot.setAttribute('cx',px.toFixed(1)); L.dot.setAttribute('cy',py.toFixed(1));
+    });
+  }
+
+  /* ---------- resize ---------- */
+  var W = 1, H = 1;
+  function resize(){
+    var w = stageEl.clientWidth, h = stageEl.clientHeight; if(!w||!h) return;
+    W = w; H = h;
+    renderer.setSize(w,h);
+    camera.aspect = w/h; camera.updateProjectionMatrix();
+    applyFocus(focusKey, true);
+  }
+  if(window.ResizeObserver){ new ResizeObserver(resize).observe(stageEl); } else { window.addEventListener('resize', resize); }
+  resize();
+  cam.dist = goal.dist; cam.ty = goal.ty;
+
+  /* ---------- animation ---------- */
+  var clock = new T.Clock(), TT = 0;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function updateDoshas(dt){
+    var kk = 1-Math.exp(-dt*3.5);
+    ORDER.forEach(function(k){
+      var c = cur[k], f = tgt[k].fx, P = parts[k];
+      c.glow += (f.glow-c.glow)*kk; c.scale += (f.scale-c.scale)*kk; c.spread += (f.spread-c.spread)*kk;
+      c.op += (f.op-c.op)*kk; c.flow += (f.flow-c.flow)*kk; c.pulse += (f.pulse-c.pulse)*kk;
+      c.color.lerp(tgt[k].color, kk);
+      var sp = 0.5+0.5*Math.sin(TT*(1.4+c.pulse*2.2));
+      var eff = c.glow*(0.7+0.3*sp)*(k===selected?1.0:0.85);
+      var sc = c.scale*(1+0.012*c.pulse*sp);
+      groups[k].forEach(function(o){
+        o.mat.emissive.copy(c.color);
+        o.mat.emissiveIntensity = eff*0.55;
+        var s = sc;
+        if(o.opt.beat){
+          var ph = (TT*1.15)%1, bt = Math.exp(-ph*9)*0.9+Math.exp(-Math.abs(ph-0.28)*28)*0.5;
+          o.m.scale.setScalar(s*(1+0.06*bt));
+        } else if(o.opt.breathe){
+          var br = 0.5+0.5*Math.sin(TT*1.1);
+          o.m.scale.set(s*(1+0.012*br), s*(1+0.03*br), s*(1+0.012*br));
+        } else o.m.scale.setScalar(s);
+      });
+      P.mat.color.copy(c.color); P.mat.opacity = c.op;
+      P.phase += dt*c.flow*0.32;
+      var pos = P.geo.attributes.position.array, S = SITES[k], i, sd;
+      for(i=0;i<NP;i++){
+        sd = P.seeds[i];
+        var rr = (sd.r0+P.phase)%1; if(rr<0) rr += 1;
+        var mf = clamp(Math.abs(c.flow)/0.3,0,1), r = c.spread*((0.25+0.75*sd.r0)*(1-mf)+rr*mf);
+        var ph = sd.ph+TT*0.35*sd.w, st = Math.sin(sd.th);
+        pos[i*3]   = S.c.x + S.e.x*r*st*Math.cos(ph);
+        pos[i*3+1] = S.c.y + S.e.y*r*Math.cos(sd.th)*1.0;
+        pos[i*3+2] = S.c.z + S.e.z*r*st*Math.sin(ph);
+      }
+      P.geo.attributes.position.needsUpdate = true;
+    });
+  }
+
+  function tick(){
+    var dt = Math.min(clock.getDelta(), 0.05); TT += reduce ? dt*0.5 : dt;
+    if(rotateOn && nDown===0) goal.yaw += dt*0.35;
+    var k = 1-Math.exp(-dt*7);
+    cam.yaw += (goal.yaw-cam.yaw)*k; cam.pitch += (goal.pitch-cam.pitch)*k;
+    cam.dist += (goal.dist-cam.dist)*k; cam.ty += (goal.ty-cam.ty)*k;
+    var cp = Math.cos(cam.pitch);
+    camera.position.set(Math.sin(cam.yaw)*cp*cam.dist, cam.ty+Math.sin(cam.pitch)*cam.dist, Math.cos(cam.yaw)*cp*cam.dist);
+    camera.lookAt(0, cam.ty, 0);
+    key.position.set(camera.position.x*0.4+2, 3.5, camera.position.z*0.6+3);
+    updateDoshas(dt);
+    renderer.render(scene, camera);
+    placeLabels(W,H);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  if(failures.length) showErr('Some parts could not be drawn: '+failures.join(', ')+'. The rest still works.');
+
+  var engineAPI = {
+    setStages:function(st){
+      ORDER.forEach(function(k){
+        tgt[k].fx = FX[st[k]]; tgt[k].color.set(STAGES[st[k]].color);
+      });
+    },
+    setSelected:function(k){
+      selected = k;
+      ORDER.forEach(function(o){ labels[o].el.classList.toggle('on', o===k); });
+    },
+    setLabels:function(list){
+      list.forEach(function(it){
+        var L = labels[it.key];
+        L.el.innerHTML = '<span class="l1">'+it.l1+'</span><span class="l2">'+it.l2+'</span>';
+        L.el.style.setProperty('--s', it.scolor);
+      });
+    },
+    setLayers:function(l){ skinRoot.visible = l.skin; organsRoot.visible = l.organs; bonesRoot.visible = l.bones; },
+    setRotate:function(b){ rotateOn = b; },
+    focus:function(k){ applyFocus(k); }
+  };
+  return engineAPI;
+}
+
+/* ----------------------------------------------------------------- BOOT */
+buildStatic();
+if(window.THREE){
+  try{ engine = createEngine(); }
+  catch(err){
+    if(window.console) console.error(err);
+    showErr('Your browser could not start the 3D view (WebGL is needed). The study panel below still works.');
+  }
+} else {
+  showErr('The 3D engine could not load. Check your internet connection and reload. The study panel still works.');
+}
+renderAll();
+if(engine){ engine.setLayers(state.layers); }
+setTimeout(function(){ var h = $('#hint'); if(h) h.style.opacity = 0; }, 6000);
+})();
+</script>
+</body>
+</html>
